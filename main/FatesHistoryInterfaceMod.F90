@@ -403,6 +403,9 @@ module FatesHistoryInterfaceMod
 
   ! Indices to site by patch age by pft variables
   integer :: ih_biomass_si_agepft
+  integer :: ih_patcharea_si_agepft
+  integer :: ih_lai_si_agepft
+  integer :: ih_canopyarea_si_agepft
   integer :: ih_npp_si_agepft
   integer :: ih_scorch_height_si_pft
   integer :: ih_scorch_height_si_agepft
@@ -4832,6 +4835,7 @@ contains
     type(fates_cohort_type), pointer :: ccohort
     type(fates_patch_type),  pointer :: cpatch
     integer :: s, ft, iagepft, i_agefuel, iscag, iscagpft, i_fuel, i_scls, io_si
+    logical :: pft_seen(numpft)  ! Has this PFT already added its patch area to this patch?
     integer :: iscag_anthrodist  ! what is the equivalent age class for
                                  ! time-since-anthropogenic-disturbance of secondary forest
     real(r8) :: mort
@@ -4862,6 +4866,8 @@ contains
          hio_mortality_understory_si_scag     => this%hvars(ih_mortality_understory_si_scag)%r82d, &
          hio_biomass_si_age        => this%hvars(ih_biomass_si_age)%r82d, &
          hio_biomass_si_agepft                => this%hvars(ih_biomass_si_agepft)%r82d, &
+         hio_lai_si_agepft                    => this%hvars(ih_lai_si_agepft)%r82d, &
+         hio_canopyarea_si_agepft             => this%hvars(ih_canopyarea_si_agepft)%r82d, &
          hio_npp_si_age                       => this%hvars(ih_npp_si_age)%r82d, &
          hio_npp_si_agepft                    => this%hvars(ih_npp_si_agepft)%r82d, &
          hio_ddbh_canopy_si_scag              => this%hvars(ih_ddbh_canopy_si_scag)%r82d, &
@@ -5011,6 +5017,7 @@ contains
        cpatch => sites(s)%oldest_patch
        patchloop2: do while(associated(cpatch))
           cpatch%age_class  = get_age_class_index(cpatch%age)
+          pft_seen(:) = .false.
 
           ! Loop through cohorts on patch
           ccohort => cpatch%shortest
@@ -5021,6 +5028,15 @@ contains
    
              iscag = get_sizeage_class_index(ccohort%dbh, cpatch%age)
              iagepft = get_agepft_class_index(cpatch%age,ccohort%pft)
+
+             ! Patch area is added once per patch and PFT. Only used when NOCOMP fixed biogeography is on.
+             if (hlm_use_nocomp .eq. itrue .and. hlm_use_fixed_biogeog .eq. itrue) then
+                if (.not. pft_seen(ccohort%pft)) then
+                   pft_seen(ccohort%pft) = .true.
+                   this%hvars(ih_patcharea_si_agepft)%r82d(io_si,iagepft) = &
+                        this%hvars(ih_patcharea_si_agepft)%r82d(io_si,iagepft) + cpatch%area * AREA_INV
+                end if
+             end if
              iscagpft = get_sizeagepft_class_index(ccohort%dbh,cpatch%age,ccohort%pft)
 
              ! Biomass
@@ -5030,6 +5046,14 @@ contains
                   + total_m * cohort_n_div_site_area
              hio_biomass_si_agepft(io_si,iagepft) = hio_biomass_si_agepft(io_si,iagepft) &
                   + total_m * cohort_n_div_site_area
+
+             ! Leaf area per PFT, same site-area weighting as FATES_LAI_PF
+             if (hlm_use_nocomp .eq. itrue .and. hlm_use_fixed_biogeog .eq. itrue) then
+                hio_lai_si_agepft(io_si,iagepft) = hio_lai_si_agepft(io_si,iagepft) &
+                     + ccohort%treelai * ccohort%c_area * AREA_INV
+                hio_canopyarea_si_agepft(io_si,iagepft) = hio_canopyarea_si_agepft(io_si,iagepft) &
+                     + ccohort%c_area * AREA_INV
+             end if
 
              if (.not. (ccohort%isnew)) then
                 hio_npp_si_agepft(io_si,iagepft) = hio_npp_si_agepft(io_si,iagepft) + &
@@ -8151,6 +8175,26 @@ contains
                use_default='inactive', avgflag='A', vtype=site_agepft_r8,           &
                hlms='CLM:ALM', upfreq=group_dyna_complx, ivar=ivar,                                 &
                initialize=initialize_variables, index = ih_biomass_si_agepft)
+
+          if (hlm_use_nocomp .eq. itrue .and. hlm_use_fixed_biogeog .eq. itrue) then
+             call this%set_history_var(vname='FATES_PATCHAREA_APPF',units = 'm2 m-2',  &
+                  long='patch area per PFT in each age bin, presence-weighted (sum over patches containing the PFT)',  &
+                  use_default='inactive', avgflag='A', vtype=site_agepft_r8,           &
+                  hlms='CLM:ALM', upfreq=group_dyna_complx, ivar=ivar,                 &
+                  initialize=initialize_variables, index = ih_patcharea_si_agepft)
+
+             call this%set_history_var(vname='FATES_LAI_APPF',units = 'm2 m-2',       &
+                  long='leaf area index per PFT in each age bin (site-area weighted; normalise by FATES_PATCHAREA_APPF)', &
+                  use_default='active', avgflag='A', vtype=site_agepft_r8,             &
+                  hlms='CLM:ALM', upfreq=group_dyna_complx, ivar=ivar,                 &
+                  initialize=initialize_variables, index = ih_lai_si_agepft)
+
+             call this%set_history_var(vname='FATES_CANOPYAREA_APPF',units = 'm2 m-2', &
+                  long='canopy area per PFT in each age bin (site-area weighted; normalise by FATES_PATCHAREA_APPF)', &
+                  use_default='active', avgflag='A', vtype=site_agepft_r8,             &
+                  hlms='CLM:ALM', upfreq=group_dyna_complx, ivar=ivar,                 &
+                  initialize=initialize_variables, index = ih_canopyarea_si_agepft)
+          end if
 
           call this%set_history_var(vname='FATES_SCORCH_HEIGHT_APPF',units = 'm',    &
                long='SPITFIRE flame Scorch Height (calculated per PFT in each patch age bin)'// &
