@@ -4866,8 +4866,6 @@ contains
          hio_mortality_understory_si_scag     => this%hvars(ih_mortality_understory_si_scag)%r82d, &
          hio_biomass_si_age        => this%hvars(ih_biomass_si_age)%r82d, &
          hio_biomass_si_agepft                => this%hvars(ih_biomass_si_agepft)%r82d, &
-         hio_lai_si_agepft                    => this%hvars(ih_lai_si_agepft)%r82d, &
-         hio_canopyarea_si_agepft             => this%hvars(ih_canopyarea_si_agepft)%r82d, &
          hio_npp_si_age                       => this%hvars(ih_npp_si_age)%r82d, &
          hio_npp_si_agepft                    => this%hvars(ih_npp_si_agepft)%r82d, &
          hio_ddbh_canopy_si_scag              => this%hvars(ih_ddbh_canopy_si_scag)%r82d, &
@@ -5049,9 +5047,9 @@ contains
 
              ! Leaf area per PFT, same site-area weighting as FATES_LAI_PF
              if (hlm_use_nocomp .eq. itrue .and. hlm_use_fixed_biogeog .eq. itrue) then
-                hio_lai_si_agepft(io_si,iagepft) = hio_lai_si_agepft(io_si,iagepft) &
+                this%hvars(ih_lai_si_agepft)%r82d(io_si,iagepft) = this%hvars(ih_lai_si_agepft)%r82d(io_si,iagepft) &
                      + ccohort%treelai * ccohort%c_area * AREA_INV
-                hio_canopyarea_si_agepft(io_si,iagepft) = hio_canopyarea_si_agepft(io_si,iagepft) &
+                this%hvars(ih_canopyarea_si_agepft)%r82d(io_si,iagepft) = this%hvars(ih_canopyarea_si_agepft)%r82d(io_si,iagepft) &
                      + ccohort%c_area * AREA_INV
              end if
 
